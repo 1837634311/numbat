@@ -116,6 +116,7 @@ enum ParsedCommand<'session, 'input> {
     },
     List {
         items: Option<ListItems>,
+        show_all: bool,
     },
     Clear,
     Save {
@@ -277,12 +278,18 @@ impl<'a, Editor> CommandRunner<'a, Editor> {
                 [],
                 "get more information about functions, variables, units or dimensions",
             )
-            + cmd("list", [], [], "show all currently defined items")
+            + cmd("list", [], [], "show user-defined items")
+            + cmd(
+                "list",
+                ["all"],
+                [],
+                "show all currently defined items (including system definitions)",
+            )
             + cmd_fmt(
                 "list",
                 ["<what>"],
                 [],
-                m::text("show all currently defined ")
+                m::text("show user-defined ")
                     + m_arg("functions")
                     + m::text(", ")
                     + m_arg("definitions")
@@ -290,6 +297,20 @@ impl<'a, Editor> CommandRunner<'a, Editor> {
                     + m_arg("variables")
                     + m::text(", or ")
                     + m_arg("units"),
+            )
+            + cmd_fmt(
+                "list",
+                ["all", "<what>"],
+                [],
+                m::text("show all ")
+                    + m_arg("functions")
+                    + m::text(", ")
+                    + m_arg("definitions")
+                    + m::text(", ")
+                    + m_arg("variables")
+                    + m::text(", or ")
+                    + m_arg("units")
+                    + m::text(" (including system definitions)"),
             );
 
         if self.session_history.is_some() {
@@ -402,36 +423,88 @@ impl<'a, Editor> CommandRunner<'a, Editor> {
                     return Ok(None);
                 }
 
-                let items = parser.args.next();
+                let mut show_all = false;
+                let mut items = None;
 
-                if parser.args.next().is_some() {
-                    return Err(Box::new(
-                        parser
-                            .err_through_end_from(2, "`list` takes at most one argument")
-                            .into(),
-                    ));
+                let first_arg = parser.args.next();
+
+                match first_arg {
+                    Some("all") => {
+                        show_all = true;
+                        // Check for a second argument (e.g., "list all functions")
+                        if let Some(second_arg) = parser.args.next() {
+                            items = match second_arg {
+                                "functions" => Some(ListItems::Functions),
+                                "dimensions" => Some(ListItems::Dimensions),
+                                "variables" => Some(ListItems::Variables),
+                                "units" => Some(ListItems::Units),
+                                _ => {
+                                    return Err(Box::new(
+                                        parser
+                                            .err_at_idx(
+                                                2,
+                                                "if provided, the argument to `list all` must be \
+                                                 one of: functions, dimensions, variables, units",
+                                            )
+                                            .into(),
+                                    ));
+                                }
+                            };
+                            if parser.args.next().is_some() {
+                                return Err(Box::new(
+                                    parser
+                                        .err_through_end_from(
+                                            3,
+                                            "`list` takes at most two arguments",
+                                        )
+                                        .into(),
+                                ));
+                            }
+                        }
+                    }
+                    Some(arg) => {
+                        items = match arg {
+                            "functions" => Some(ListItems::Functions),
+                            "dimensions" => Some(ListItems::Dimensions),
+                            "variables" => Some(ListItems::Variables),
+                            "units" => Some(ListItems::Units),
+                            _ => {
+                                return Err(Box::new(
+                                    parser
+                                        .err_at_idx(
+                                            1,
+                                            "if provided, the argument to `list` must be \
+                                             one of: all, functions, dimensions, variables, units",
+                                        )
+                                        .into(),
+                                ));
+                            }
+                        };
+                        // Check for trailing "all" (e.g., "list functions all")
+                        if let Some("all") = parser.args.next() {
+                            show_all = true;
+                            if parser.args.next().is_some() {
+                                return Err(Box::new(
+                                    parser
+                                        .err_through_end_from(
+                                            3,
+                                            "`list` takes at most two arguments",
+                                        )
+                                        .into(),
+                                ));
+                            }
+                        } else if parser.args.next().is_some() {
+                            return Err(Box::new(
+                                parser
+                                    .err_through_end_from(2, "`list` takes at most two arguments")
+                                    .into(),
+                            ));
+                        }
+                    }
+                    None => {}
                 }
 
-                let items = match items {
-                    None => None,
-                    Some("functions") => Some(ListItems::Functions),
-                    Some("dimensions") => Some(ListItems::Dimensions),
-                    Some("variables") => Some(ListItems::Variables),
-                    Some("units") => Some(ListItems::Units),
-                    _ => {
-                        return Err(Box::new(
-                            parser
-                                .err_at_idx(
-                                    1,
-                                    "if provided, the argument to `list` must be \
-                                             one of: functions, dimensions, variables, units",
-                                )
-                                .into(),
-                        ));
-                    }
-                };
-
-                ParsedCommand::List { items }
+                ParsedCommand::List { items, show_all }
             }
             CommandKind::Clear => {
                 if clear.is_none() {
@@ -533,13 +606,18 @@ impl<'a, Editor> CommandRunner<'a, Editor> {
                 }
                 CommandControlFlow::Continue
             }
-            ParsedCommand::List { items } => {
-                let markup = match items {
-                    None => ctx.print_environment(),
-                    Some(ListItems::Functions) => ctx.print_functions(),
-                    Some(ListItems::Dimensions) => ctx.print_dimensions(),
-                    Some(ListItems::Variables) => ctx.print_variables(),
-                    Some(ListItems::Units) => ctx.print_units(),
+            ParsedCommand::List { items, show_all } => {
+                let markup = match (items, show_all) {
+                    (None, false) => ctx.print_user_defined_environment(),
+                    (None, true) => ctx.print_environment(),
+                    (Some(ListItems::Functions), false) => ctx.print_user_defined_functions(),
+                    (Some(ListItems::Functions), true) => ctx.print_functions(),
+                    (Some(ListItems::Dimensions), false) => ctx.print_user_defined_dimensions(),
+                    (Some(ListItems::Dimensions), true) => ctx.print_dimensions(),
+                    (Some(ListItems::Variables), false) => ctx.print_user_defined_variables(),
+                    (Some(ListItems::Variables), true) => ctx.print_variables(),
+                    (Some(ListItems::Units), false) => ctx.print_user_defined_units(),
+                    (Some(ListItems::Units), true) => ctx.print_units(),
                 };
                 if let Some(print_fn) = self.print_markup.as_mut() {
                     print_fn(&markup);
@@ -702,11 +780,20 @@ mod test {
 
     #[derive(Debug, Clone, PartialEq)]
     pub enum BareCommand<'a> {
-        Help { help_kind: HelpKind },
-        Info { item: &'a str },
-        List { items: Option<ListItems> },
+        Help {
+            help_kind: HelpKind,
+        },
+        Info {
+            item: &'a str,
+        },
+        List {
+            items: Option<ListItems>,
+            show_all: bool,
+        },
         Clear,
-        Save { dst: &'a str },
+        Save {
+            dst: &'a str,
+        },
         Reset,
         Quit,
     }
@@ -716,7 +803,7 @@ mod test {
             match cmd {
                 ParsedCommand::Help { help_kind } => BareCommand::Help { help_kind },
                 ParsedCommand::Info { item } => BareCommand::Info { item },
-                ParsedCommand::List { items } => BareCommand::List { items },
+                ParsedCommand::List { items, show_all } => BareCommand::List { items, show_all },
                 ParsedCommand::Clear => BareCommand::Clear,
                 ParsedCommand::Save { dst, .. } => BareCommand::Save { dst },
                 ParsedCommand::Reset => BareCommand::Reset,
@@ -866,24 +953,41 @@ mod test {
         let mut ctx = Context::new_without_importer();
         let runner = new_runner();
 
-        expect_ok(&runner, &mut ctx, "list", BareCommand::List { items: None });
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list",
+            BareCommand::List {
+                items: None,
+                show_all: false,
+            },
+        );
         expect_ok(
             &runner,
             &mut ctx,
             " list",
-            BareCommand::List { items: None },
+            BareCommand::List {
+                items: None,
+                show_all: false,
+            },
         );
         expect_ok(
             &runner,
             &mut ctx,
             "list ",
-            BareCommand::List { items: None },
+            BareCommand::List {
+                items: None,
+                show_all: false,
+            },
         );
         expect_ok(
             &runner,
             &mut ctx,
             " list ",
-            BareCommand::List { items: None },
+            BareCommand::List {
+                items: None,
+                show_all: false,
+            },
         );
         expect_ok(
             &runner,
@@ -891,6 +995,7 @@ mod test {
             "list functions  ",
             BareCommand::List {
                 items: Some(ListItems::Functions),
+                show_all: false,
             },
         );
         expect_ok(
@@ -899,6 +1004,7 @@ mod test {
             "  list    functions  ",
             BareCommand::List {
                 items: Some(ListItems::Functions),
+                show_all: false,
             },
         );
         expect_ok(
@@ -907,6 +1013,7 @@ mod test {
             "  list    functions  ",
             BareCommand::List {
                 items: Some(ListItems::Functions),
+                show_all: false,
             },
         );
         expect_ok(
@@ -915,6 +1022,7 @@ mod test {
             "list    functions",
             BareCommand::List {
                 items: Some(ListItems::Functions),
+                show_all: false,
             },
         );
     }
@@ -957,13 +1065,22 @@ mod test {
         expect_fail(&runner, &mut ctx, "clear arg");
         expect_fail(&runner, &mut ctx, "clear arg1 arg2");
 
-        expect_ok(&runner, &mut ctx, "list", BareCommand::List { items: None });
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list",
+            BareCommand::List {
+                items: None,
+                show_all: false,
+            },
+        );
         expect_ok(
             &runner,
             &mut ctx,
             "list functions",
             BareCommand::List {
                 items: Some(ListItems::Functions),
+                show_all: false,
             },
         );
         expect_ok(
@@ -972,6 +1089,7 @@ mod test {
             "list dimensions",
             BareCommand::List {
                 items: Some(ListItems::Dimensions),
+                show_all: false,
             },
         );
         expect_ok(
@@ -980,6 +1098,7 @@ mod test {
             "list variables",
             BareCommand::List {
                 items: Some(ListItems::Variables),
+                show_all: false,
             },
         );
         expect_ok(
@@ -988,6 +1107,7 @@ mod test {
             "list units",
             BareCommand::List {
                 items: Some(ListItems::Units),
+                show_all: false,
             },
         );
 
@@ -1017,6 +1137,98 @@ mod test {
         );
         expect_ok(&runner, &mut ctx, "save .", BareCommand::Save { dst: "." });
         expect_fail(&runner, &mut ctx, "save arg1 arg2");
+    }
+
+    #[test]
+    fn test_list_all() {
+        let mut ctx = Context::new_without_importer();
+        let runner = new_runner();
+
+        // Test "list all" shows all items
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list all",
+            BareCommand::List {
+                items: None,
+                show_all: true,
+            },
+        );
+
+        // Test "list all functions"
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list all functions",
+            BareCommand::List {
+                items: Some(ListItems::Functions),
+                show_all: true,
+            },
+        );
+
+        // Test "list all dimensions"
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list all dimensions",
+            BareCommand::List {
+                items: Some(ListItems::Dimensions),
+                show_all: true,
+            },
+        );
+
+        // Test "list all variables"
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list all variables",
+            BareCommand::List {
+                items: Some(ListItems::Variables),
+                show_all: true,
+            },
+        );
+
+        // Test "list all units"
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list all units",
+            BareCommand::List {
+                items: Some(ListItems::Units),
+                show_all: true,
+            },
+        );
+
+        // Test "list functions all" (alternative syntax)
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list functions all",
+            BareCommand::List {
+                items: Some(ListItems::Functions),
+                show_all: true,
+            },
+        );
+
+        // Test "list units all" (alternative syntax)
+        expect_ok(
+            &runner,
+            &mut ctx,
+            "list units all",
+            BareCommand::List {
+                items: Some(ListItems::Units),
+                show_all: true,
+            },
+        );
+
+        // Test invalid: "list all all"
+        expect_fail(&runner, &mut ctx, "list all all");
+
+        // Test invalid: "list all invalid"
+        expect_fail(&runner, &mut ctx, "list all invalid");
+
+        // Test invalid: "list invalid all"
+        expect_fail(&runner, &mut ctx, "list invalid all");
     }
 
     #[test]

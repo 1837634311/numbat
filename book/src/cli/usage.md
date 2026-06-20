@@ -42,8 +42,10 @@ There is a set of special commands that only work in interactive mode:
 | `help`, `?` | Show a basic introduction to Numbat |
 | `help commands` | Brief description of all available commands |
 | `info <identifier>` | Get more information about functions, variables, units, or dimensions |
-| `list` | Show all currently defined items |
-| `list <what>` | Show all currently defined `functions`, `dimensions`, `variables`, or `units` |
+| `list` | Show user-defined items (variables, functions, units, dimensions) |
+| `list all` | Show all currently defined items (including system definitions) |
+| `list <what>` | Show user-defined `functions`, `dimensions`, `variables`, or `units` |
+| `list all <what>` | Show all `functions`, `dimensions`, `variables`, or `units` (including system definitions) |
 | `save` | Save the current session history to `history.nbt` in the current directory |
 | `save <path>` | Save the current session history to file (recommended extension: `.nbt`) |
 | `clear` | Clear the console output |

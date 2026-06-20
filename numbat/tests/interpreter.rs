@@ -1,6 +1,6 @@
 mod common;
 
-use common::get_test_context;
+use common::{get_test_context, get_test_context_without_prelude};
 
 use codespan_reporting::term::{self, Config, termcolor::NoColor};
 use compact_str::CompactString;
@@ -1352,4 +1352,189 @@ mod tests {
             "###);
         }
     }
+}
+
+#[test]
+fn test_user_defined_items_tracking() {
+    let mut ctx = get_test_context_without_prelude();
+
+    // Initially, there should be no user-defined items
+    assert!(
+        ctx.user_defined_variable_names().next().is_none(),
+        "Should have no user-defined variables initially"
+    );
+    assert!(
+        ctx.user_defined_function_names().next().is_none(),
+        "Should have no user-defined functions initially"
+    );
+    assert!(
+        ctx.user_defined_dimension_names().is_empty(),
+        "Should have no user-defined dimensions initially"
+    );
+    assert!(
+        ctx.user_defined_unit_names().is_empty(),
+        "Should have no user-defined units initially"
+    );
+
+    // Define a variable via user text
+    let _ = ctx.interpret("let x = 1", CodeSource::Text).unwrap();
+
+    // Check that the variable is now tracked as user-defined
+    let user_vars: Vec<_> = ctx.user_defined_variable_names().collect();
+    assert!(
+        user_vars.contains(&CompactString::from("x")),
+        "Variable 'x' should be tracked as user-defined"
+    );
+}
+
+#[test]
+fn test_user_defined_functions_tracking() {
+    let mut ctx = get_test_context();
+
+    // Define a function via user text
+    let _ = ctx
+        .interpret("fn my_func(x) = x + 1", CodeSource::Text)
+        .unwrap();
+
+    // Check that the function is now tracked as user-defined
+    let user_funcs: Vec<_> = ctx.user_defined_function_names().collect();
+    assert!(
+        user_funcs.contains(&CompactString::from("my_func")),
+        "Function 'my_func' should be tracked as user-defined"
+    );
+
+    // System-defined functions should not be in user-defined list
+    assert!(
+        !user_funcs.contains(&CompactString::from("sin")),
+        "System function 'sin' should not be in user-defined list"
+    );
+}
+
+#[test]
+fn test_user_defined_units_tracking() {
+    let mut ctx = get_test_context();
+
+    // Define a unit via user text
+    let _ = ctx
+        .interpret("unit my_unit: Length", CodeSource::Text)
+        .unwrap();
+
+    // Check that the unit is now tracked as user-defined
+    let user_units: Vec<_> = ctx.user_defined_unit_names();
+    assert!(
+        user_units.contains(&CompactString::from("my_unit")),
+        "Unit 'my_unit' should be tracked as user-defined"
+    );
+}
+
+#[test]
+fn test_user_defined_dimensions_tracking() {
+    let mut ctx = get_test_context();
+
+    // Define a dimension via user text
+    let _ = ctx
+        .interpret("dimension MyDimension", CodeSource::Text)
+        .unwrap();
+
+    // Check that the dimension is now tracked as user-defined
+    let user_dims: Vec<_> = ctx.user_defined_dimension_names();
+    assert!(
+        user_dims.contains(&CompactString::from("MyDimension")),
+        "Dimension 'MyDimension' should be tracked as user-defined"
+    );
+}
+
+#[test]
+fn test_print_user_defined_environment_empty() {
+    let ctx = get_test_context_without_prelude();
+
+    // When no user-defined items exist, the output should be mostly empty
+    let output = ctx.print_user_defined_environment();
+    let fmt = PlainTextFormatter {};
+    let text = fmt.format(&output, false);
+
+    // The output should still have section headers but no items listed
+    assert!(
+        text.contains("List of functions:"),
+        "Should contain functions header"
+    );
+    assert!(
+        text.contains("List of variables:"),
+        "Should contain variables header"
+    );
+}
+
+#[test]
+fn test_print_user_defined_functions() {
+    let mut ctx = get_test_context();
+
+    // Define a user function
+    let _ = ctx
+        .interpret("fn user_fn(x) = x * 2", CodeSource::Text)
+        .unwrap();
+
+    // Print user-defined functions
+    let output = ctx.print_user_defined_functions();
+    let fmt = PlainTextFormatter {};
+    let text = fmt.format(&output, false);
+
+    assert!(
+        text.contains("user_fn"),
+        "Should contain user-defined function 'user_fn'"
+    );
+    // System functions should not be included
+    assert!(
+        !text.contains("sin"),
+        "Should not contain system function 'sin'"
+    );
+}
+
+#[test]
+fn test_print_user_defined_variables() {
+    let mut ctx = get_test_context();
+
+    // Define a user variable
+    let _ = ctx.interpret("let my_var = 42", CodeSource::Text).unwrap();
+
+    // Print user-defined variables
+    let output = ctx.print_user_defined_variables();
+    let fmt = PlainTextFormatter {};
+    let text = fmt.format(&output, false);
+
+    assert!(
+        text.contains("my_var"),
+        "Should contain user-defined variable 'my_var'"
+    );
+}
+
+#[test]
+fn test_internal_source_not_tracked_as_user_defined() {
+    let mut ctx = get_test_context_without_prelude();
+
+    // Define items via Internal source (simulates prelude loading)
+    let _ = ctx
+        .interpret("let internal_var = 1", CodeSource::Internal)
+        .unwrap();
+
+    // Items from Internal source should NOT be tracked as user-defined
+    let user_vars: Vec<_> = ctx.user_defined_variable_names().collect();
+    assert!(
+        !user_vars.contains(&CompactString::from("internal_var")),
+        "Variable from Internal source should not be tracked as user-defined"
+    );
+}
+
+#[test]
+fn test_multiple_user_definitions() {
+    let mut ctx = get_test_context();
+
+    // Define multiple items via user text
+    let _ = ctx
+        .interpret("let a = 1\nlet b = 2\nlet c = 3", CodeSource::Text)
+        .unwrap();
+
+    let user_vars: Vec<_> = ctx.user_defined_variable_names().collect();
+    assert!(user_vars.contains(&CompactString::from("a")));
+    assert!(user_vars.contains(&CompactString::from("b")));
+    assert!(user_vars.contains(&CompactString::from("c")));
 }

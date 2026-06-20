@@ -50,6 +50,7 @@ pub mod value;
 mod vm;
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use bytecode_interpreter::BytecodeInterpreter;
 use column_formatter::ColumnFormatter;
@@ -116,6 +117,10 @@ pub struct Context {
     resolver: Resolver,
     load_currency_module_on_demand: bool,
     terminal_width: Option<usize>,
+    user_defined_variables: HashSet<CompactString>,
+    user_defined_functions: HashSet<CompactString>,
+    user_defined_units: HashSet<CompactString>,
+    user_defined_dimensions: HashSet<CompactString>,
 }
 
 pub struct FunctionInfo {
@@ -137,6 +142,10 @@ impl Context {
             resolver: Resolver::new(module_importer),
             load_currency_module_on_demand: false,
             terminal_width: None,
+            user_defined_variables: HashSet::new(),
+            user_defined_functions: HashSet::new(),
+            user_defined_units: HashSet::new(),
+            user_defined_dimensions: HashSet::new(),
         }
     }
 
@@ -177,11 +186,31 @@ impl Context {
             .cloned()
     }
 
+    pub fn user_defined_variable_names(&self) -> impl Iterator<Item = CompactString> + '_ {
+        self.prefix_transformer
+            .variable_names
+            .iter()
+            .filter(|name| {
+                !name.starts_with('_') && self.user_defined_variables.contains(name.as_str())
+            })
+            .cloned()
+    }
+
     pub fn function_names(&self) -> impl Iterator<Item = CompactString> + '_ {
         self.prefix_transformer
             .function_names
             .iter()
             .filter(|name| !name.starts_with('_'))
+            .cloned()
+    }
+
+    pub fn user_defined_function_names(&self) -> impl Iterator<Item = CompactString> + '_ {
+        self.prefix_transformer
+            .function_names
+            .iter()
+            .filter(|name| {
+                !name.starts_with('_') && self.user_defined_functions.contains(name.as_str())
+            })
             .cloned()
     }
 
@@ -212,24 +241,67 @@ impl Context {
         &self.prefix_transformer.unit_names
     }
 
+    pub fn user_defined_unit_names(&self) -> Vec<CompactString> {
+        self.prefix_transformer
+            .unit_names
+            .iter()
+            .flatten()
+            .filter(|name| self.user_defined_units.contains(name.as_str()))
+            .cloned()
+            .collect()
+    }
+
     pub fn dimension_names(&self) -> &[CompactString] {
         &self.prefix_transformer.dimension_names
     }
 
+    pub fn user_defined_dimension_names(&self) -> Vec<CompactString> {
+        self.prefix_transformer
+            .dimension_names
+            .iter()
+            .filter(|name| self.user_defined_dimensions.contains(name.as_str()))
+            .cloned()
+            .collect()
+    }
+
     pub fn print_environment(&self) -> Markup {
+        self.print_environment_impl(false)
+    }
+
+    pub fn print_user_defined_environment(&self) -> Markup {
+        self.print_environment_impl(true)
+    }
+
+    fn print_environment_impl(&self, user_defined_only: bool) -> Markup {
         let mut output = m::empty();
 
         output += m::emphasized("List of functions:") + m::nl();
-        output += self.print_functions() + m::nl();
+        if user_defined_only {
+            output += self.print_user_defined_functions() + m::nl();
+        } else {
+            output += self.print_functions() + m::nl();
+        }
 
         output += m::emphasized("List of dimensions:") + m::nl();
-        output += self.print_dimensions() + m::nl();
+        if user_defined_only {
+            output += self.print_user_defined_dimensions() + m::nl();
+        } else {
+            output += self.print_dimensions() + m::nl();
+        }
 
         output += m::emphasized("List of units:") + m::nl();
-        output += self.print_units() + m::nl();
+        if user_defined_only {
+            output += self.print_user_defined_units() + m::nl();
+        } else {
+            output += self.print_units() + m::nl();
+        }
 
         output += m::emphasized("List of variables:") + m::nl();
-        output += self.print_variables() + m::nl();
+        if user_defined_only {
+            output += self.print_user_defined_variables() + m::nl();
+        } else {
+            output += self.print_variables() + m::nl();
+        }
 
         output
     }
@@ -256,6 +328,31 @@ impl Context {
     fn print_units(&self) -> Markup {
         let units = self.unit_names().iter().flatten().cloned().collect();
         self.print_sorted(units, FormatType::Unit)
+    }
+
+    pub fn print_user_defined_functions(&self) -> Markup {
+        self.print_sorted(
+            self.user_defined_function_names().collect(),
+            FormatType::Identifier,
+        )
+    }
+
+    pub fn print_user_defined_dimensions(&self) -> Markup {
+        self.print_sorted(
+            self.user_defined_dimension_names(),
+            FormatType::TypeIdentifier,
+        )
+    }
+
+    pub fn print_user_defined_variables(&self) -> Markup {
+        self.print_sorted(
+            self.user_defined_variable_names().collect(),
+            FormatType::Identifier,
+        )
+    }
+
+    pub fn print_user_defined_units(&self) -> Markup {
+        self.print_sorted(self.user_defined_unit_names(), FormatType::Unit)
     }
 
     /// Gets completions for the given word_part
@@ -832,7 +929,38 @@ impl Context {
 
         let result = result.map_err(|err| NumbatError::RuntimeError(*err))?;
 
+        // Track user-defined items when code comes from user input
+        if matches!(code_source, CodeSource::Text) {
+            self.track_user_defined_items(&typed_statements);
+        }
+
         Ok((typed_statements, result))
+    }
+
+    fn track_user_defined_items(&mut self, statements: &[typed_ast::Statement<'_>]) {
+        for statement in statements {
+            match statement {
+                typed_ast::Statement::DefineVariable(define_variable) => {
+                    self.user_defined_variables
+                        .insert(define_variable.name.to_compact_string());
+                }
+                typed_ast::Statement::DefineFunction { function_name, .. } => {
+                    self.user_defined_functions
+                        .insert(function_name.to_compact_string());
+                }
+                typed_ast::Statement::DefineBaseUnit { name, .. } => {
+                    self.user_defined_units.insert(name.to_compact_string());
+                }
+                typed_ast::Statement::DefineDerivedUnit { name, .. } => {
+                    self.user_defined_units.insert(name.to_compact_string());
+                }
+                typed_ast::Statement::DefineDimension(name, _) => {
+                    self.user_defined_dimensions
+                        .insert(name.to_compact_string());
+                }
+                _ => {}
+            }
+        }
     }
 
     pub fn print_diagnostic(&self, error: impl ErrorDiagnostic, colorize: bool) {
