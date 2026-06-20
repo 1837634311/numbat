@@ -235,9 +235,9 @@ fn test_exponentiation() {
     expect_output("3³*2", "54");
     expect_output("3³(2)", "54");
     expect_output("(1+2)²", "9");
-    expect_output("2²pi", "12.5664");
-    expect_output("2² pi", "12.5664");
-    expect_output("2²·pi", "12.5664");
+    expect_output("2²pi", "12.57");
+    expect_output("2² pi", "12.57");
+    expect_output("2²·pi", "12.57");
     expect_output("5m² to cm·m", "500 cm·m");
     expect_output("2⁵", "32");
     expect_output("-4¹", "-4");
@@ -256,7 +256,7 @@ fn test_conversions() {
     expect_output("5m^2 -> m*cm", "500 m·cm");
     expect_output("5m^2 -> cm*m", "500 cm·m");
     expect_output("1 kB / 10 ms -> MB/s", "0.1 MB/s");
-    expect_output("55! / (6! (55 - 6)!) -> million", "28.9897 million");
+    expect_output("55! / (6! (55 - 6)!) -> million", "28.99 million");
 
     // regression test for https://github.com/sharkdp/numbat/issues/534
     let mut ctx = get_test_context();
@@ -274,7 +274,7 @@ fn test_conversions_with_nontrivial_magnitude() {
     expect_output("2 m -> 10 m", "0.2 × 10 m");
     expect_output("10 m -> 0.5 m", "20 × 0.5 m");
     expect_output("10 m -> (m/3)", "30 × 0.333333 m");
-    expect_output("1/(30 mpg) -> L/(100 km)", "7.84049 × 0.01 L/km");
+    expect_output("1/(30 mpg) -> L/(100 km)", "7.84 × 0.01 L/km");
 
     // When RHS value is 1 (explicitly or implicitly), behave as usual
     expect_output("10 m -> m", "10 m");
@@ -322,7 +322,7 @@ fn test_function_inverses() {
     expect_output("cos(acos(0.1234))", "0.1234");
     expect_output("tan(atan(0.1234))", "0.1234");
     expect_output("sinh(asinh(0.1234))", "0.1234");
-    expect_output("cosh(acosh(1.1234))", "1.1234");
+    expect_output("cosh(acosh(1.1234))", "1.12");
     expect_output("tanh(atanh(0.1234))", "0.1234");
     expect_output("log(exp(0.1234))", "0.1234");
     expect_output("log10(10^0.1234)", "0.1234");
@@ -333,7 +333,7 @@ fn test_function_inverses() {
     expect_output("acos(cos(0.1234))", "0.1234");
     expect_output("atan(tan(0.1234))", "0.1234");
     expect_output("asinh(sinh(0.1234))", "0.1234");
-    expect_output("acosh(cosh(1.1234))", "1.1234");
+    expect_output("acosh(cosh(1.1234))", "1.12");
     expect_output("atanh(tanh(0.1234))", "0.1234");
     expect_output("exp(log(0.1234))", "0.1234");
     expect_output("10^(log10(0.1234))", "0.1234");
@@ -487,11 +487,11 @@ fn test_incompatible_dimension_errors() {
 #[test]
 fn test_temperature_conversions() {
     expect_output("11.5 °C", "284.65 K");
-    expect_output("89.3 °F", "304.983 K");
+    expect_output("89.3 °F", "304.98 K");
     expect_output("0 K -> °C", "-273.15");
     expect_output("fahrenheit(30 K)", "-405.67");
     expect_output("100 °C -> °C", "100");
-    expect_output("100 °F -> °F", "100.0");
+    expect_output("100 °F -> °F", "100.00");
     expect_output("(123 K -> °C) °C", "123 K");
     expect_output("(123 K -> °F) °F", "123 K");
 
@@ -569,18 +569,18 @@ fn test_misc_examples() {
 
     expect_output("2min + 30s", "150 s");
     expect_output("30s + 2min", "150 s");
-    expect_output("4/3 * pi * (6000km)³", "9.04779e+11 km³");
+    expect_output("4/3 * pi * (6000km)³", "9.05e+11 km³");
     expect_output("40kg * 9.8m/s^2 * 150cm", "588 J");
     expect_output("sin(30°)", "0.5");
 
-    expect_output("60mph -> m/s", "26.8224 m/s");
+    expect_output("60mph -> m/s", "26.82 m/s");
     expect_output("240km/day -> km/h", "10 km/h");
     expect_output("1mrad -> °", "0.0572958°");
     expect_output("52weeks -> days", "364 day");
     expect_output("5in + 2ft -> cm", "73.66 cm");
-    expect_output("atan(30cm / 2m) -> deg", "8.53077°");
+    expect_output("atan(30cm / 2m) -> deg", "8.53°");
     expect_output("6Mbit/s * 1.5h -> GB", "4.05 GB");
-    expect_output("6Mbit/s * 1.5h -> GiB", "3.77186 GiB");
+    expect_output("6Mbit/s * 1.5h -> GiB", "3.77 GiB");
 
     expect_output("3m/4m", "0.75");
     expect_output("4/2*2", "4");
@@ -595,7 +595,7 @@ fn test_misc_examples() {
 #[test]
 fn test_bohr_radius_regression() {
     // Make sure that the unit is 'm', and not 'F·J²/(C²·kg·m·Hz²)', like we had before
-    expect_output("bohr_radius", "5.29177e-11 m");
+    expect_output("bohr_radius", "5.29e-11 m");
 }
 
 #[test]
@@ -620,7 +620,7 @@ fn test_full_simplify() {
     expect_output("gal/in", "231 in²");
     expect_output(
         "4 pi ε0 ℏ^2 / (electron_charge^2 electron_mass)",
-        "5.29177e-11 m",
+        "5.29e-11 m",
     );
 
     expect_output("J/s", "1 W");
@@ -629,7 +629,7 @@ fn test_full_simplify() {
     expect_output("10 N / 5 Pa", "2 m²");
     expect_output(
         "sqrt(ℏ gravitational_constant / speed_of_light^3)",
-        "1.61626e-35 m",
+        "1.62e-35 m",
     );
 
     expect_output("1 dpi * 1 in", "1 dot");
@@ -873,14 +873,14 @@ fn test_conditionals() {
 
 #[test]
 fn test_string_interpolation() {
-    expect_output("\"pi = {pi}!\"", "\"pi = 3.14159!\"");
+    expect_output("\"pi = {pi}!\"", "\"pi = 3.14!\"");
     expect_output("\"1 + 2 = {1 + 2}\"", "\"1 + 2 = 3\"");
 
     expect_output("\"{0.2:0.5}\"", "\"0.20000\"");
     expect_output("\"pi ~= {pi:.3}\"", "\"pi ~= 3.142\"");
     expect_output(
         "\"both {pi:.3} and {e} are irrational and transcendental numbers\"",
-        "\"both 3.142 and 2.71828 are irrational and transcendental numbers\"",
+        "\"both 3.142 and 2.72 are irrational and transcendental numbers\"",
     );
     expect_output(
         "
@@ -1218,8 +1218,8 @@ fn test_temperature_syntactic_sugar() {
 
     // Conversions between °C and °F
     expect_output("100 °C -> °F", "212");
-    expect_output("212 °F -> °C", "100.0");
-    expect_output("-40 °C -> °F", "-40.0");
+    expect_output("212 °F -> °C", "100.00");
+    expect_output("-40 °C -> °F", "-40.00");
     expect_output("-40 °F -> °C", "-40");
 
     // Expressions
@@ -1317,21 +1317,21 @@ mod tests {
             // check left padding and alignment when lhs and rhs are positive
             insta::assert_snapshot!(fail("assert_eq(2.0000006cm, 243.311336cm, 0.0001mm)"), @r###"
             Assertion failed because the following two quantities differ by 2413.1134 mm, which is more than 0.0001 mm:
-              0020.0000 mm (2.0 cm)
-              2433.1134 mm (243.311 cm)
+              0020.0000 mm (2.00 cm)
+              2433.1134 mm (243.31 cm)
             "###);
 
             // check left padding and alignment when lhs and rhs are negative
             insta::assert_snapshot!(fail("assert_eq(-2.0000006cm, -243cm, 0.0001mm)"), @r###"
             Assertion failed because the following two quantities differ by 2410.0000 mm, which is more than 0.0001 mm:
-              -0020.0000 mm (-2.0 cm)
+              -0020.0000 mm (-2.00 cm)
               -2430.0000 mm (-243 cm)
             "###);
 
             // check left padding and alignment when only rhs is negative
             insta::assert_snapshot!(fail("assert_eq(2.0000006cm, -243cm, 0.0001mm)"), @r###"
             Assertion failed because the following two quantities differ by 2450.0000 mm, which is more than 0.0001 mm:
-              00020.0000 mm (2.0 cm)
+              00020.0000 mm (2.00 cm)
               -2430.0000 mm (-243 cm)
             "###);
 
@@ -1505,6 +1505,37 @@ fn test_print_user_defined_variables() {
         text.contains("my_var"),
         "Should contain user-defined variable 'my_var'"
     );
+}
+
+#[test]
+fn test_two_decimal_places_for_nonzero_integer() {
+    // 整数部分不为 0 且小数位数 >= 2 时，显示两位小数
+    expect_output("2149.53 * 15", "32242.95");
+    expect_output("32242.95", "32242.95");
+    expect_output("12345.6789", "12345.68");
+    expect_output("100.123", "100.12");
+    expect_output("1.123", "1.12");
+    expect_output("99.999", "100.00");
+    expect_output("9.999", "10.00");
+    expect_output("100.001", "100.00");
+
+    // 整数部分为 0 时，不应用此规则
+    expect_output("0.1234", "0.1234");
+    expect_output("0.00123", "0.00123");
+
+    // 小数位数 < 2 时，不应用此规则
+    expect_output("12345.6", "12345.6");
+    expect_output("1.1", "1.1");
+    expect_output("100.1", "100.1");
+
+    // 整数（无小数部分）不应用此规则
+    expect_output("12345", "12345");
+    expect_output("32243", "32243");
+
+    // 科学计数法：非整数且整数部分不为 0 且小数位数 >= 2
+    // 1.234e-8 的实际值整数部分为 0，不应用此规则
+    expect_output("1.234e-8", "1.23e-8");
+    expect_output("1.23456e-10", "1.23e-10");
 }
 
 #[test]

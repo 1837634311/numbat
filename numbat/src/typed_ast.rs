@@ -1845,7 +1845,7 @@ mod tests {
         equal_pretty("2^3 * 4^5", "2³ × 4^5");
         equal_pretty("2 * 3 + 4 * 5", "2 × 3 + 4 × 5");
         equal_pretty("2 * 3 / 4", "2 × 3 / 4");
-        equal_pretty("123.123 km² / s²", "123.123 × kilometer² / second²");
+        equal_pretty("123.12 km² / s²", "123.12 × kilometer² / second²");
     }
 
     fn roundtrip_check(code: &str) {

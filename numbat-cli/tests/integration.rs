@@ -104,7 +104,7 @@ fn print_calls() {
         .assert()
         .success()
         .stdout(predicates::str::contains(
-            "1\n2 m\nhello world\npi = 3.14159\n1 + 2 = 3\n",
+            "1\n2 m\nhello world\npi = 3.14\n1 + 2 = 3\n",
         ));
 }
 
@@ -146,16 +146,14 @@ fn help_text() {
         .write_stdin("help")
         .assert()
         .success()
-        .stdout(predicates::str::contains(
-            "Energy of red photons: 1.87855 eV",
-        ));
+        .stdout(predicates::str::contains("Energy of red photons: 1.88 eV"));
 }
 
 #[test]
 fn info_text() {
     numbat().write_stdin("info g0").assert().success().stdout(
         predicates::str::contains("Standard acceleration of gravity on earth")
-            .and(predicates::str::contains("9.80665 m/s²")),
+            .and(predicates::str::contains("9.81 m/s²")),
     );
 
     numbat().write_stdin("info C").assert().success().stdout(

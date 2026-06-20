@@ -33,6 +33,71 @@ impl Number {
         self.0.trunc() == self.0
     }
 
+    /// 检查是否应该显示两位小数
+    /// 规则：整数部分不为 0 且小数位数 >= 2 时，显示两位小数
+    fn should_show_two_decimal_places(self, number: f64) -> bool {
+        use pretty_dtoa::dtoa;
+
+        // 整数不应用此规则（整数走整数格式化路径）
+        if self.is_integer() {
+            return false;
+        }
+
+        // 使用高精度格式化来分析数字
+        let hp_config = FmtFloatConfig::default()
+            .max_significant_digits(15)
+            .add_point_zero(false)
+            .lower_e_break(-6)
+            .upper_e_break(6)
+            .round();
+        let hp_result = dtoa(number, hp_config);
+
+        // 解析格式化结果
+        if let Some(e_pos) = hp_result.find('e') {
+            // 科学计数法：直接分析尾数的小数位数
+            // 科学计数法中尾数整数部分始终非零（1~9.999...），只需检查小数位数
+            let mantissa = &hp_result[..e_pos];
+            if let Some(dot_pos) = mantissa.find('.') {
+                let decimal_part = &mantissa[dot_pos + 1..];
+                let decimal_places = decimal_part.len();
+
+                return decimal_places >= 2;
+            }
+        } else if let Some(dot_pos) = hp_result.find('.') {
+            // 普通表示法
+            let integer_part = &hp_result[..dot_pos];
+            let decimal_part = &hp_result[dot_pos + 1..];
+
+            // 整数部分不为 0 且小数位数 >= 2
+            let integer_is_nonzero = integer_part.trim_start_matches('-') != "0";
+            let decimal_places = decimal_part.len();
+
+            return integer_is_nonzero && decimal_places >= 2;
+        }
+
+        false
+    }
+
+    /// 计算科学计数法中需要的 max_significant_digits
+    /// 尾数整数部分长度（不含负号）+ 2 位小数
+    fn calculate_sig_digits_for_two_decimals(self, hp_result: &str) -> u8 {
+        if let Some(e_pos) = hp_result.find('e') {
+            let mantissa = &hp_result[..e_pos];
+            if let Some(dot_pos) = mantissa.find('.') {
+                // 排除负号，只计算数字部分的整数长度
+                let integer_part_len = if mantissa.starts_with('-') {
+                    dot_pos - 1
+                } else {
+                    dot_pos
+                };
+                // 尾数整数部分长度 + 2 位小数
+                return (integer_part_len + 2) as u8;
+            }
+        }
+        // 默认情况：使用 3 位有效数字（1 位整数 + 2 位小数）
+        3
+    }
+
     /// Pretty prints with default format options.
     pub fn pretty_print(self) -> CompactString {
         self.pretty_print_with(&FormatOptions::default())
@@ -89,12 +154,49 @@ impl Number {
             let config = if let Some(config) = dtoa_config {
                 config
             } else {
-                FmtFloatConfig::default()
-                    .max_significant_digits(options.significant_digits as u8)
-                    .add_point_zero(false)
-                    .lower_e_break(-6)
-                    .upper_e_break(6)
-                    .round()
+                // 检查是否需要应用两位小数规则：
+                // 整数部分不为 0 且小数位数 >= 2 时，显示两位小数
+                let should_show_two_decimals = self.should_show_two_decimal_places(number);
+
+                if should_show_two_decimals {
+                    // 使用高精度配置分析数字，确定合适的 max_significant_digits
+                    let hp_config = FmtFloatConfig::default()
+                        .max_significant_digits(15)
+                        .add_point_zero(false)
+                        .lower_e_break(-6)
+                        .upper_e_break(6)
+                        .round();
+                    let hp_result = dtoa(number, hp_config);
+
+                    // 根据格式化结果确定使用哪种配置
+                    if hp_result.contains('e') {
+                        // 科学计数法：计算合适的 max_significant_digits
+                        let sig_digits = self.calculate_sig_digits_for_two_decimals(&hp_result);
+                        FmtFloatConfig::default()
+                            .max_significant_digits(sig_digits)
+                            .add_point_zero(false)
+                            .lower_e_break(-6)
+                            .upper_e_break(6)
+                            .round()
+                    } else {
+                        // 普通表示法：使用 max_decimal_digits(2) 和 min_decimal_digits(2)
+                        // min_decimal_digits(2) 确保即使四舍五入后变成整数也能保留两位小数
+                        FmtFloatConfig::default()
+                            .max_decimal_digits(2)
+                            .min_decimal_digits(2)
+                            .add_point_zero(false)
+                            .lower_e_break(-6)
+                            .upper_e_break(6)
+                            .round()
+                    }
+                } else {
+                    FmtFloatConfig::default()
+                        .max_significant_digits(options.significant_digits as u8)
+                        .add_point_zero(false)
+                        .lower_e_break(-6)
+                        .upper_e_break(6)
+                        .round()
+                }
             };
 
             let formatted_number = dtoa(number, config);
@@ -176,12 +278,12 @@ impl std::iter::Product for Number {
 fn test_pretty_print() {
     assert_eq!(Number::from_f64(1.).pretty_print(), "1");
     assert_eq!(Number::from_f64(100.).pretty_print(), "100");
-    assert_eq!(Number::from_f64(1.234).pretty_print(), "1.234");
+    assert_eq!(Number::from_f64(1.234).pretty_print(), "1.23");
     assert_eq!(Number::from_f64(12345.6).pretty_print(), "12345.6");
     assert_eq!(Number::from_f64(1.234e50).pretty_print(), "1.234e+50");
     assert_eq!(Number::from_f64(-1.234e50).pretty_print(), "-1.234e+50");
-    assert_eq!(Number::from_f64(1.234e-50).pretty_print(), "1.234e-50");
-    assert_eq!(Number::from_f64(-1.234e-50).pretty_print(), "-1.234e-50");
+    assert_eq!(Number::from_f64(1.234e-50).pretty_print(), "1.23e-50");
+    assert_eq!(Number::from_f64(-1.234e-50).pretty_print(), "-1.23e-50");
 
     assert_eq!(Number::from_f64(1234.).pretty_print(), "1234");
     assert_eq!(Number::from_f64(12345.).pretty_print(), "12345");
@@ -218,13 +320,10 @@ fn test_pretty_print() {
         "1_769_519_170_818_991"
     );
 
-    assert_eq!(Number::from_f64(1.23456789).pretty_print(), "1.23457");
-    assert_eq!(
-        Number::from_f64(1234567890000.1).pretty_print(),
-        "1.23457e+12"
-    );
+    assert_eq!(Number::from_f64(1.23456789).pretty_print(), "1.23");
+    assert_eq!(Number::from_f64(1234567890000.1).pretty_print(), "1.23e+12");
 
-    assert_eq!(Number::from_f64(100.00001).pretty_print(), "100.0");
+    assert_eq!(Number::from_f64(100.00001).pretty_print(), "100.00");
 
     assert_eq!(Number::from_f64(0.00001).pretty_print(), "0.00001");
     assert_eq!(Number::from_f64(0.000001).pretty_print(), "0.000001");
